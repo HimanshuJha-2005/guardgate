@@ -1,0 +1,57 @@
+version: '3.9'
+
+services:
+  gateway:
+    build: ./gateway
+    container_name: guardgate
+    ports:
+      - '3000:3000'
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      REDIS_URL: redis://redis:6379
+      DATABASE_URL: postgres://guardgate:guardgate@postgres:5432/guardgate
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./gateway/src:/app/src
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: guardgate-redis
+    ports:
+      - '6379:6379'
+    command: redis-server --save 60 1 --loglevel warning
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: guardgate-postgres
+    ports:
+      - '5432:5432'
+    environment:
+      POSTGRES_USER: guardgate
+      POSTGRES_PASSWORD: guardgate
+      POSTGRES_DB: guardgate
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U guardgate']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  redis_data:
+  postgres_data:
